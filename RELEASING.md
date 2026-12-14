@@ -39,7 +39,6 @@ description take them from there.
    version agree with the tag, and creates the GitHub release with the
    changelog entry as notes. If they do not match, no release is made: fix the
    metadata, move the tag, and push again.
-6. **Knowledge base description.** In the ligre_lemmabank repository,
-   regenerate `ttl/ligre_void.ttl` with this release's `ttl/PapyGreek_corpus.ttl`
-   (the `scripts/export_ttl.py` commands in its README), so that the knowledge base description and the
-   endpoint show the new corpus description.
+6. **Knowledge base description.** Copy this release's `ttl/PapyGreek_corpus.ttl` into
+   `ttl/corpora/` of the ligre_lemmabank repository and make a release there (see its `RELEASING.md`), so that the
+   knowledge base and its description include the new corpus.

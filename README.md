@@ -31,7 +31,7 @@ LiGre Lemma Bank.
 - `ttl/PapyGreek_corpus.ttl` describes the corpus
 - `ttl/complete_papygreek.ttl.gz` provides one Turtle file containing the whole corpus
 - `review/` holds the two decision files used for linking, `decisions_ambiguous.tsv` and `decisions_wr_lv.tsv`, which every run keeps up to date (see *Linking workflow*), and `list_unmatched.tsv`, the list of every other unlinked lemma, written by `scripts/list_unmatched.py` (see *Unmatched lemmas*), and `manual_check.tsv`, the manual check of a random sample of 100 automatic links (PapyGreek lemma and part of speech to LiGre lemma, 764 tokens) against their context in the papyri, with its judgement and the date
-- `queries/examples/` holds example SPARQL queries (see *Example queries*), two of which combine the corpus with IGVLL and CLaSSES through the LiLa SPARQL endpoint
+- `queries/examples/` holds example SPARQL queries (see *Example queries*)
 - `LICENSE`, `LICENSE-DATA.md`, `CITATION.cff` and `.zenodo.json` hold the licences and the citation and archiving metadata; `CHANGELOG.md` and `RELEASING.md` the changes per release and the release procedure
 
 ## Data model
@@ -85,8 +85,8 @@ loanwords in Latin that occur in PapyGreek. They are in the repository of the
 - Token strings are PapyGreek's original forms, including editorial signs (`(ἀρταβῶν)`, `<ἀρτάβας>`).
 - Elliptic tokens added during syntactic annotation are not included, and the syntactic annotation
   (heads, relations) and the morphological tags of PapyGreek are not (yet) published as RDF.
-- The corpus is published as a data dump. Its corpus IRI resolves through the LiGre endpoint
-  (dataset description only); the IRIs of the documents and tokens do not resolve yet.
+- The corpus is published as a data dump. The IRIs of the corpus, its documents and its tokens resolve to a page of the
+  [LiGre website](https://ligre-lod.github.io/ligre_lemmabank/) in a browser, and to a Turtle file for other clients.
 
 ## Linking workflow
 
