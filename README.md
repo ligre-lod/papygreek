@@ -31,7 +31,7 @@ LiGre Lemma Bank.
 - `ttl/PapyGreek_corpus.ttl` describes the corpus
 - `ttl/complete_papygreek.ttl.gz` provides one Turtle file containing the whole corpus
 - `review/` holds the two decision files used for linking, `decisions_ambiguous.tsv` and `decisions_wr_lv.tsv`, which every run keeps up to date (see *Linking workflow*), and `list_unmatched.tsv`, the list of every other unlinked lemma, written by `scripts/list_unmatched.py` (see *Unmatched lemmas*), and `manual_check.tsv`, the manual check of a random sample of 100 automatic links (PapyGreek lemma and part of speech to LiGre lemma, 764 tokens) against their context in the papyri, with its judgement and the date
-- `queries/examples/` holds example SPARQL queries (see *Example queries*), two of which combine the corpus with IGVLL and CLaSSES through the LiLa SPARQL endpoint
+- `queries/examples/` holds example SPARQL queries (see *Example queries*)
 - `LICENSE`, `LICENSE-DATA.md`, `CITATION.cff` and `.zenodo.json` hold the licences and the citation and archiving metadata; `CHANGELOG.md` and `RELEASING.md` the changes per release and the release procedure
 
 ## Data model
@@ -56,19 +56,10 @@ python scripts/run_query.py queries/examples/01_documents_and_coverage.rq --data
 python scripts/run_query.py queries/examples/02_most_frequent_lemmas.rq --data ttl/complete_papygreek.ttl.gz data/ligre_lemmabank.ttl
 ```
 
-Queries 06 and 07 are federated queries for the [LiLa SPARQL endpoint](https://lila-erc.eu/sparql/)
-(`https://lila-erc.eu/sparql/lila_knowledge_base/sparql`), which holds IGVLL and CLaSSES, and take the
-IGVLL–LiGre links and the PapyGreek tokens from the LiGre endpoint (`https://ligre.ugent.be/sparql`)
-through `SERVICE`. LiLa also holds a copy of the links, imported once; the linkset on the LiGre endpoint is
-the maintained version, and fetching the links together with the tokens returns only the tokens of IGVLL words. Paste them into the LiLa query editor, or run them with `scripts/run_query.py --endpoint`,
-which needs no extra packages:
-
-```bash
-python scripts/run_query.py queries/examples/07_shared_loanwords.rq --endpoint
-```
-
-The LiLa endpoint does not accept aggregates or subqueries inside `SERVICE`, so the queries fetch the
-PapyGreek tokens with a plain pattern and count them on the LiLa side.
+Two federated queries combine the corpus with IGVLL and CLaSSES in the LiLa Knowledge Base, to count the Greek
+loanwords in Latin that occur in PapyGreek. They are in the repository of the
+[LiGre Lemma Bank](https://github.com/ligre-lod/ligre_lemmabank/tree/main/queries) (`07_loanword_coverage.rq` and
+`08_shared_loanwords.rq`) and run in the browser, on the [SPARQL page of LiGre](https://ligre-lod.github.io/sparql/).
 
 | Query | What it returns |
 |---|---|
@@ -77,8 +68,6 @@ PapyGreek tokens with a plain pattern and count them on the LiLa side.
 | [`03_occurrences_of_a_lemma.rq`](queries/examples/03_occurrences_of_a_lemma.rq) | Every occurrence of a lemma (ἀρτάβη) with its form, document and line. |
 | [`04_unlinked_forms.rq`](queries/examples/04_unlinked_forms.rq) | The most frequent forms of unlinked tokens. |
 | [`05_dataset_description.rq`](queries/examples/05_dataset_description.rq) | The VoID statistics of the corpus and of its links to LiGre. |
-| [`06_loanword_coverage.rq`](queries/examples/06_loanword_coverage.rq) | How many IGVLL loanwords have their Greek source word in LiGre and in PapyGreek, their Latin word in CLaSSES, and both (federated, LiLa endpoint). |
-| [`07_shared_loanwords.rq`](queries/examples/07_shared_loanwords.rq) | The IGVLL loanwords attested in both PapyGreek and CLaSSES, with their LiGre and LiLa lemmas and token counts (federated, LiLa endpoint). |
 
 ## Quality and known limitations
 
@@ -96,8 +85,8 @@ PapyGreek tokens with a plain pattern and count them on the LiLa side.
 - Token strings are PapyGreek's original forms, including editorial signs (`(ἀρταβῶν)`, `<ἀρτάβας>`).
 - Elliptic tokens added during syntactic annotation are not included, and the syntactic annotation
   (heads, relations) and the morphological tags of PapyGreek are not (yet) published as RDF.
-- The corpus is published as a data dump. Its corpus IRI resolves through the LiGre endpoint
-  (dataset description only); the IRIs of the documents and tokens do not resolve yet.
+- The corpus is published as a data dump. The IRIs of the corpus, its documents and its tokens resolve to a page of the
+  [LiGre website](https://ligre-lod.github.io/ligre_lemmabank/) in a browser, and to a Turtle file for other clients.
 
 ## Linking workflow
 
