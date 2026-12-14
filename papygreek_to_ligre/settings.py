@@ -5,7 +5,6 @@ CITATION_PATH = Path(__file__).resolve().parent.parent / "CITATION.cff"
 
 
 def citation_field(name):
-    """The release metadata is set in CITATION.cff only (see RELEASING.md)."""
     match = re.search(rf"^{name}:\s*\"?([^\s\"]+)\"?\s*$", CITATION_PATH.read_text(encoding="utf-8"), re.M)
     return match.group(1) if match else ""
 
@@ -50,7 +49,6 @@ CORPUS_CREATORS = (
 CORPUS_PUBLISHER = {"name": "Ghent University", "iri": "https://ror.org/00cv9y106"}
 CORPUS_ISSUED = citation_field("date-released")
 CORPUS_DOI = f"https://doi.org/{citation_field('doi')}" if citation_field("doi") else ""
-CORPUS_BIBLIOGRAPHIC_CITATION = ""
 
 DEFAULT_DATA_DIRECTORY = Path("data")
 DEFAULT_OUTPUT_DIRECTORY = Path("ttl")
@@ -67,4 +65,3 @@ COMPLETE_OUTPUT_FILENAME = "complete_papygreek.ttl.gz"
 AMBIGUOUS_DECISIONS_FILENAME = "decisions_ambiguous.tsv"
 WR_LV_DECISIONS_FILENAME = "decisions_wr_lv.tsv"
 UNMATCHED_FILENAME = "list_unmatched.tsv"
-

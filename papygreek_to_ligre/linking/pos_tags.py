@@ -27,6 +27,8 @@ LILA_GENDER_BY_AGDT_TAG = {
     "n": LILA.neuter,
 }
 
+AGDT_TAG_BY_LILA_GENDER = {gender: tag for tag, gender in LILA_GENDER_BY_AGDT_TAG.items()}
+
 STRICT_UNIVERSAL_TAGS_BY_PAPYGREEK_POS = {
     "noun": {"NOUN", "PROPN"},
     "verb": {"VERB", "AUX"},
@@ -65,6 +67,7 @@ UNIVERSAL_TAG_BY_LILA_PART_OF_SPEECH = {
     LILA.other: "X",
 }
 UNIVERSAL_TAGS = frozenset(UNIVERSAL_TAG_BY_LILA_PART_OF_SPEECH.values())
+GENDERED_TAGS = frozenset({"NOUN", "PROPN"})
 
 
 def papygreek_pos(postag):

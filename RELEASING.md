@@ -4,7 +4,7 @@ Each release is a `vMAJOR.MINOR.PATCH` tag on `main`. Pushing the tag creates
 the GitHub release, which is archived on Zenodo with a DOI.
 
 The version, release date and DOI are set in one place, `CITATION.cff`, by
-`scripts/generate_release.py`; `papygreek_to_ligre/settings.py` and the corpus
+`scripts/release.py`; `papygreek_to_ligre/settings.py` and the corpus
 description take them from there.
 
 ## Release steps
@@ -17,7 +17,7 @@ description take them from there.
 3. **Prepare the release:**
 
    ```bash
-   python scripts/generate_release.py prepare 0.1.0
+   python scripts/release.py prepare 0.1.0
    ```
 
    This moves the unreleased changes in `CHANGELOG.md` under the new version
