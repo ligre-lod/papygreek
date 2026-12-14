@@ -38,7 +38,7 @@ def write_turtle_file(path, graph, subjects):
         writer.write_subjects(graph, subjects)
 
 
-def open_complete_file_writer(stack, options, corpus_graph, corpus):
+def open_complete_file_writer(stack, options, corpus_graph):
     if not options.write_complete_file:
         return None
     complete_path = options.output_directory / settings.COMPLETE_OUTPUT_FILENAME
@@ -73,7 +73,7 @@ def run_pipeline(options):
 
     logger.info("Converting %d PapyGreek treebanks", len(treebank_files))
     with ExitStack() as stack:
-        complete_file_writer = open_complete_file_writer(stack, options, corpus_graph, corpus)
+        complete_file_writer = open_complete_file_writer(stack, options, corpus_graph)
         for treebank_file in treebank_files:
             document = read_treebank_document(treebank_file)
             built_document = document_builder.build(document)

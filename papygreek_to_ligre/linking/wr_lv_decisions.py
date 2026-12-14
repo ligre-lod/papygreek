@@ -3,14 +3,12 @@ import logging
 from enum import Enum
 
 from .lemma_bank import lemma_key, normalize_lemma
-from .pos_tags import LILA_GENDER_BY_AGDT_TAG, UNIVERSAL_TAGS
+from .pos_tags import AGDT_TAG_BY_LILA_GENDER, GENDERED_TAGS, LILA_GENDER_BY_AGDT_TAG, UNIVERSAL_TAGS
 
 DECISION_COLUMNS = ["lemma", "ligre_lemma", "decision", "new_pos", "new_gender", "note"]
 INFORMATION_COLUMNS = ["papygreek_pos", "tokens", "rule", "candidates", "lsj_papygreek", "lsj_ligre"]
 WR_LV_COLUMNS = [*DECISION_COLUMNS, *INFORMATION_COLUMNS]
 KEPT_COLUMNS = ["ligre_lemma", "decision", "new_pos", "new_gender", "note"]
-GENDERED_TAGS = {"NOUN", "PROPN"}
-AGDT_GENDER_BY_LILA_GENDER = {gender: tag for tag, gender in LILA_GENDER_BY_AGDT_TAG.items()}
 
 logger = logging.getLogger(__name__)
 
@@ -47,9 +45,10 @@ def read_wr_lv_rows(path):
 
 def ligre_analysis(lemma_bank, ligre_id):
     entry = lemma_bank.entry(ligre_id)
-    tag = sorted(entry.universal_tags)[0]
-    genders = sorted(AGDT_GENDER_BY_LILA_GENDER[gender] for gender in entry.genders if gender in AGDT_GENDER_BY_LILA_GENDER)
-    return tag, genders[0] if tag in GENDERED_TAGS and genders else ""
+    tag = min(entry.universal_tags)
+    if tag not in GENDERED_TAGS:
+        return tag, ""
+    return tag, min((AGDT_TAG_BY_LILA_GENDER[gender] for gender in entry.genders), default="")
 
 
 def check_new_analysis(where, pos, gender):

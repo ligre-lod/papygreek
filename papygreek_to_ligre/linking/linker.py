@@ -1,9 +1,7 @@
 from dataclasses import dataclass, replace
 from enum import Enum
-from typing import Optional
 
 from .lemma_bank import has_homograph_number
-from .not_a_word import NotAWord
 from .pos_decisions import LigreChangeKind, check_ligre_lemmas
 from .pos_tags import LILA_GENDER_BY_AGDT_TAG, lila_gender, papygreek_pos, strict_universal_tags
 
@@ -12,7 +10,6 @@ class LinkStep(Enum):
     STRICT = "strict"
     LEMMA_DECISION = "lemma decision"
     UNDECIDED_POS_CLASH = "undecided pos clash"
-    REJECTED = "rejected"
     TO_ADD_TO_LIGRE = "waits for a lemma LiGre will add"
     AMBIGUOUS = "ambiguous"
     MISSING = "lemma not in LiGre"
@@ -28,9 +25,9 @@ class LinkResult:
     papygreek_pos: str
     candidates: tuple
     in_review: bool = False
-    lemma: Optional[object] = None
-    decision: Optional[object] = None
-    not_a_word: Optional[str] = None
+    lemma: object = None
+    decision: object = None
+    not_a_word: str | None = None
     extra_lemmas: tuple = ()
 
     @property
@@ -39,11 +36,11 @@ class LinkResult:
 
 
 class LemmaLinker:
-    def __init__(self, lemma_bank, pos_decisions, not_a_word=None):
+    def __init__(self, lemma_bank, pos_decisions, not_a_word):
         check_ligre_lemmas(pos_decisions, lemma_bank)
         self.lemma_bank = lemma_bank
         self.pos_decisions = pos_decisions
-        self.not_a_word = not_a_word or NotAWord()
+        self.not_a_word = not_a_word
 
     def link(self, word):
         pos = papygreek_pos(word.postag)
@@ -60,7 +57,7 @@ class LemmaLinker:
         expected_tags = strict_universal_tags(pos)
         strict_candidates = [candidate for candidate in candidates if candidate.universal_tags & expected_tags]
         if strict_candidates:
-            result = link_single(LinkStep.STRICT, strict_candidates, pos, candidates, gender=gender)
+            result = link_if_unambiguous(LinkStep.STRICT, strict_candidates, pos, candidates, gender=gender)
             if result.step is LinkStep.AMBIGUOUS:
                 result = self.resolve_ambiguity(word.lemma, result)
         else:
@@ -99,29 +96,25 @@ class LemmaLinker:
         return self.apply_decision(pos, candidates, decision, corrected or list(candidates), gender)
 
     def apply_decision(self, pos, candidates, decision, matching, gender=None):
-        """Link the tokens where the decision says: to the lemma LiGre will add, to the LiGre lemmas in
-        ligre_lemma, or else to the LiGre lemma with PapyGreek's spelling."""
         if decision.adds_to_ligre:
             added = self.added_lemma(decision.ligre_change)
             if added is None:
                 return LinkResult(LinkStep.TO_ADD_TO_LIGRE, pos, candidates, True, decision=decision)
             return LinkResult(LinkStep.LEMMA_DECISION, pos, candidates, True, added, decision)
-        corrected_entry = self.lemma_bank.entry(decision.ligre_change.ligre_id) if decision.ligre_change.ligre_id else None
+        changed_entry = self.lemma_bank.entry(decision.ligre_change.ligre_id)
         if decision.adds_spelling_to_ligre:
-            if corrected_entry is None:
+            if changed_entry is None:
                 return LinkResult(LinkStep.MISSING, pos, candidates, decision=decision)
-            return LinkResult(LinkStep.LEMMA_DECISION, pos, candidates, True, corrected_entry.lemma, decision)
-        if not matching and not decision.ligre_lemmas and decision.ligre_change.kind is LigreChangeKind.CORRECT \
-                and corrected_entry is not None:
-            lemma = corrected_entry.lemma
-            return LinkResult(LinkStep.LEMMA_DECISION, pos, candidates, True, lemma, decision)
+            return LinkResult(LinkStep.LEMMA_DECISION, pos, candidates, True, changed_entry.lemma, decision)
         if not matching and not decision.ligre_lemmas:
+            if decision.ligre_change.kind is LigreChangeKind.CORRECT and changed_entry is not None:
+                return LinkResult(LinkStep.LEMMA_DECISION, pos, candidates, True, changed_entry.lemma, decision)
             return LinkResult(LinkStep.MISSING, pos, candidates, decision=decision)
         if decision.ligre_lemmas:
             first, *others = [self.lemma_bank.entry(lemma_id).lemma for lemma_id in decision.ligre_lemmas]
             return LinkResult(LinkStep.LEMMA_DECISION, pos, candidates, True, first, decision,
                               extra_lemmas=tuple(others))
-        return link_single(LinkStep.LEMMA_DECISION, matching, pos, candidates, decision, gender)
+        return link_if_unambiguous(LinkStep.LEMMA_DECISION, matching, pos, candidates, decision, gender)
 
     def added_lemma(self, change):
         gender = LILA_GENDER_BY_AGDT_TAG.get(change.gender) if change.gender else None
@@ -132,7 +125,7 @@ class LemmaLinker:
         return matches[0].lemma if len(matches) == 1 else None
 
 
-def link_single(step, matching_candidates, pos, candidates, decision=None, gender=None):
+def link_if_unambiguous(step, matching_candidates, pos, candidates, decision=None, gender=None):
     in_review = step is not LinkStep.STRICT
     if len(matching_candidates) > 1 and gender is not None:
         same_gender = [candidate for candidate in matching_candidates if gender in candidate.genders]

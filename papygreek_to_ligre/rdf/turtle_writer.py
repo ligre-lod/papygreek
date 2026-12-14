@@ -85,7 +85,8 @@ class OrderedTurtleWriter:
 
     def format_blank_node(self, graph, node):
         predicates = sorted(set(graph.predicates(node)), key=predicate_sort_key)
-        return "[ " + " ; ".join(self.format_predicate_objects(graph, node, predicate) for predicate in predicates) + " ]"
+        statements = " ; ".join(self.format_predicate_objects(graph, node, predicate) for predicate in predicates)
+        return f"[ {statements} ]"
 
     def format_literal(self, literal):
         if literal.datatype is None:

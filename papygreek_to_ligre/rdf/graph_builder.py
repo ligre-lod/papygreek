@@ -109,7 +109,8 @@ class DocumentGraphBuilder:
         graph.add((document_node, DC.title, Literal(document.identifier)))
         for trismegistos_id in document.metadata.trismegistos_ids:
             graph.add((document_node, DCTERMS.identifier, Literal(f"TM {trismegistos_id}")))
-            graph.add((document_node, RDFS.seeAlso, URIRef(settings.TRISMEGISTOS_TEXT_URL.format(iri_segment(trismegistos_id)))))
+            trismegistos_url = settings.TRISMEGISTOS_TEXT_URL.format(iri_segment(trismegistos_id))
+            graph.add((document_node, RDFS.seeAlso, URIRef(trismegistos_url)))
         for hgv_id in document.metadata.hgv_ids:
             graph.add((document_node, RDFS.seeAlso, URIRef(settings.PAPYRI_INFO_HGV_URL.format(iri_segment(hgv_id)))))
         graph.add((self.iris.corpus(), POWLA.hasSubDocument, document_node))
@@ -120,7 +121,8 @@ class DocumentGraphBuilder:
             line_units = []
             for line, tokens in part.tokens_by_line.items():
                 line_unit = self.iris.line(document_id, part.number, line)
-                add_citation_unit(graph, line_unit, LINE_TYPE, line, 2, self.token_iris(document_id, tokens), POWLA.hasChild)
+                add_citation_unit(graph, line_unit, LINE_TYPE, line, 2, self.token_iris(document_id, tokens),
+                                  POWLA.hasChild)
                 line_units.append(line_unit)
             add_sequence_links(graph, line_units)
 

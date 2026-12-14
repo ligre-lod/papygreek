@@ -9,7 +9,7 @@ This covers:
 - `ttl/complete_papygreek.ttl.gz`, `ttl/PapyGreek_corpus.ttl` and the other
   RDF in `ttl/`;
 - the linking decisions and review tables in `review/` (`decisions_*.tsv`,
-  `review_*.tsv`).
+  `list_*.tsv`).
 
 ## Source and attribution
 

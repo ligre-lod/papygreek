@@ -1,5 +1,4 @@
 from dataclasses import dataclass, field
-from typing import Optional
 
 
 @dataclass(frozen=True)
@@ -10,7 +9,7 @@ class Word:
     postag: str
     line: str
     language: str
-    artificial_type: Optional[str]
+    artificial_type: str | None
 
     @property
     def is_artificial(self):

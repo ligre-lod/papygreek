@@ -2,11 +2,10 @@ import csv
 import logging
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import Optional
 
 from .. import settings
 from .lemma_bank import lemma_key, normalize_lemma
-from .pos_tags import LILA_GENDER_BY_AGDT_TAG, PAPYGREEK_POS_NAMES, UNIVERSAL_TAGS
+from .pos_tags import GENDERED_TAGS, LILA_GENDER_BY_AGDT_TAG, PAPYGREEK_POS_NAMES, UNIVERSAL_TAGS
 from .wr_lv_decisions import lemma_decision_rows, read_wr_lv_rows
 
 logger = logging.getLogger(__name__)
@@ -19,7 +18,6 @@ POS_INFORMATION_COLUMNS = ["status", "tokens", "candidates"]
 POS_DECISION_FILE_COLUMNS = [*LEMMA_DECISION_COLUMNS, *POS_INFORMATION_COLUMNS]
 DECIDING_COLUMNS = ["decision", "ligre_lemma", *LIGRE_CHANGE_COLUMNS]
 CORRECTED = "corrected"
-GENDERED_TAGS = {"NOUN", "PROPN"}
 
 
 class LigreChangeKind(Enum):
@@ -32,11 +30,11 @@ class LigreChangeKind(Enum):
 @dataclass(frozen=True)
 class LigreChange:
     kind: LigreChangeKind
-    ligre_id: Optional[str] = None
-    lemma: Optional[str] = None
-    universal_tag: Optional[str] = None
-    gender: Optional[str] = None
-    variant_of: Optional[str] = None
+    ligre_id: str | None = None
+    lemma: str | None = None
+    universal_tag: str | None = None
+    gender: str | None = None
+    variant_of: str | None = None
 
 
 class LemmaDecision(Enum):
@@ -54,7 +52,7 @@ class LemmaDecision(Enum):
 
 @dataclass(frozen=True)
 class Decision:
-    kind: Optional[LemmaDecision]
+    kind: LemmaDecision | None
     ligre_lemmas: tuple = ()
     ligre_change: LigreChange = LigreChange(LigreChangeKind.NONE)
 
@@ -118,7 +116,8 @@ def read_pos_file_rows(path):
     with path.open(newline="", encoding="utf-8") as decision_file:
         reader = csv.DictReader(decision_file, delimiter="\t")
         if (reader.fieldnames or [])[:len(LEMMA_DECISION_COLUMNS)] != LEMMA_DECISION_COLUMNS:
-            raise DecisionFileError(f"{path}: expected the columns {POS_DECISION_FILE_COLUMNS}, found {reader.fieldnames}")
+            raise DecisionFileError(f"{path}: expected the columns {POS_DECISION_FILE_COLUMNS}, "
+                                    f"found {reader.fieldnames}")
         return [{column: (row.get(column) or "").strip() for column in POS_DECISION_FILE_COLUMNS} for row in reader]
 
 
@@ -168,91 +167,112 @@ def complete_decision_rows(rows, lemma_bank):
 
 
 def parse_decision_row(where, row):
-    decision_values = [decision.value for decision in LemmaDecision]
     check_pos_names(where, row)
     ligre_lemmas = tuple(row["ligre_lemma"].split())
-    if row["decision"] == "reject":
+    kind = read_decision_kind(where, row, ligre_lemmas)
+    decision = Decision(kind, ligre_lemmas, read_ligre_change(where, row))
+    check_decision(where, decision, row["ligre_new_lemma"])
+    return (lemma_key(row["lemma"]), row["papygreek_pos"], row["ligre_pos"]), decision
+
+
+def read_decision_kind(where, row, ligre_lemmas):
+    value = row["decision"]
+    if value == "reject":
         raise DecisionFileError(
             f"{where}: every decision links its tokens: give the LiGre lemma in ligre_lemma, or the lemma LiGre "
             f"will get (ligre_change add); tokens that are no word are left out by linking/not_a_word.py"
         )
-    if not row["decision"] and not ligre_lemmas:
-        raise DecisionFileError(f"{where}: give a decision, a ligre_lemma or both")
-    if row["decision"] and row["decision"] not in decision_values:
-        raise DecisionFileError(f"{where}: unknown decision {row['decision']!r}, use one of {decision_values}")
-    kind = LemmaDecision(row["decision"]) if row["decision"] else None
-    ligre_change = read_ligre_change(where, row)
-    if ligre_change.kind is LigreChangeKind.ADD and ligre_lemmas:
+    if not value:
+        if not ligre_lemmas:
+            raise DecisionFileError(f"{where}: give a decision, a ligre_lemma or both")
+        return None
+    allowed_values = [kind.value for kind in LemmaDecision]
+    if value not in allowed_values:
+        raise DecisionFileError(f"{where}: unknown decision {value!r}, use one of {allowed_values}")
+    return LemmaDecision(value)
+
+
+def check_decision(where, decision, new_spelling):
+    kind, change_kind = decision.kind, decision.ligre_change.kind
+    if decision.adds_to_ligre and decision.ligre_lemmas:
         raise DecisionFileError(f"{where}: the tokens link to the lemma LiGre will add, so leave ligre_lemma empty")
-    if ligre_change.kind is LigreChangeKind.ADD_WR and ligre_lemmas:
+    if decision.adds_spelling_to_ligre and decision.ligre_lemmas:
         raise DecisionFileError(f"{where}: the tokens link to ligre_id, the lemma that gets the spelling, so leave "
                                 f"ligre_lemma empty")
-    if kind is LemmaDecision.LIGRE_LEMMA_MISSING and ligre_change.kind is not LigreChangeKind.ADD:
+    if kind is LemmaDecision.LIGRE_LEMMA_MISSING and not decision.adds_to_ligre:
         raise DecisionFileError(f"{where}: {kind.value} needs ligre_change add with the lemma LiGre will get")
-    if (kind is LemmaDecision.LIGRE_SPELLING_MISSING) != (ligre_change.kind is LigreChangeKind.ADD_WR):
+    if (kind is LemmaDecision.LIGRE_SPELLING_MISSING) != decision.adds_spelling_to_ligre:
         raise DecisionFileError(f"{where}: ligre_change add-wr goes with the decision "
                                 f"{LemmaDecision.LIGRE_SPELLING_MISSING.value}, and only with it")
-    if kind is LemmaDecision.LIGRE_SPELLING_WRONG and not (ligre_change.kind is LigreChangeKind.CORRECT
-                                                          and row["ligre_new_lemma"]):
+    corrects_spelling = change_kind is LigreChangeKind.CORRECT and new_spelling
+    if kind is LemmaDecision.LIGRE_SPELLING_WRONG and not corrects_spelling:
         raise DecisionFileError(f"{where}: {kind.value} needs ligre_change correct with the right spelling in "
                                 f"ligre_new_lemma")
-    if (kind is LemmaDecision.CRASIS) != (len(ligre_lemmas) > 1):
+    if (kind is LemmaDecision.CRASIS) != (len(decision.ligre_lemmas) > 1):
         raise DecisionFileError(f"{where}: a crasis links to several LiGre lemmas (ids separated by a space), "
                                 f"other decisions to one")
-    key = (lemma_key(row["lemma"]), row["papygreek_pos"], row["ligre_pos"])
-    return key, Decision(kind, ligre_lemmas, ligre_change)
 
 
 def read_ligre_change(where, row):
-    values = [change.value for change in LigreChangeKind]
-    change = row["ligre_change"] or LigreChangeKind.NONE.value
-    if change not in values:
-        raise DecisionFileError(f"{where}: ligre_change is one of {values} (empty means none), not {change!r}")
-    kind = LigreChangeKind(change)
+    allowed_values = [kind.value for kind in LigreChangeKind]
+    value = row["ligre_change"] or LigreChangeKind.NONE.value
+    if value not in allowed_values:
+        raise DecisionFileError(f"{where}: ligre_change is one of {allowed_values} (empty means none), not {value!r}")
+    kind = LigreChangeKind(value)
     if kind is LigreChangeKind.NONE:
         if any(row[column] for column in LIGRE_CHANGE_COLUMNS[1:]):
-            raise DecisionFileError(f"{where}: ligre_change is none, so leave {', '.join(LIGRE_CHANGE_COLUMNS[1:])} empty")
+            raise DecisionFileError(f"{where}: ligre_change is none, so leave {', '.join(LIGRE_CHANGE_COLUMNS[1:])} "
+                                    f"empty")
         return LigreChange(kind)
     if row["ligre_variant_of"] and kind is not LigreChangeKind.ADD:
         raise DecisionFileError(f"{where}: ligre_variant_of is only for a lemma to add (ligre_change add)")
-    if kind is LigreChangeKind.CORRECT and not row["ligre_id"]:
-        raise DecisionFileError(f"{where}: a correction needs the ligre_id of the LiGre lemma to correct")
     if kind is LigreChangeKind.ADD_WR:
-        if not row["ligre_id"] or not row["ligre_new_lemma"]:
-            raise DecisionFileError(f"{where}: add-wr needs the ligre_id of the LiGre lemma and the spelling it gets "
-                                    f"in ligre_new_lemma")
-        if row["ligre_new_pos"] or row["ligre_new_gender"]:
-            raise DecisionFileError(f"{where}: add-wr keeps the part of speech and gender of the LiGre lemma, so "
-                                    f"leave ligre_new_pos and ligre_new_gender empty")
+        check_added_spelling(where, row)
         return LigreChange(kind, row["ligre_id"], lemma_key(row["ligre_new_lemma"]))
-    if kind is LigreChangeKind.ADD:
-        if row["ligre_id"]:
-            raise DecisionFileError(f"{where}: a lemma to add has no ligre_id yet")
-        if not row["ligre_new_lemma"]:
-            raise DecisionFileError(f"{where}: a lemma to add needs ligre_new_lemma")
-    if row["ligre_new_pos"] not in UNIVERSAL_TAGS:
-        raise DecisionFileError(f"{where}: ligre_new_pos is one of {sorted(UNIVERSAL_TAGS)}, not {row['ligre_new_pos']!r}")
-    if row["ligre_new_gender"] and row["ligre_new_gender"] not in LILA_GENDER_BY_AGDT_TAG:
-        raise DecisionFileError(f"{where}: ligre_new_gender is one of {sorted(LILA_GENDER_BY_AGDT_TAG)} or empty")
-    if (row["ligre_new_pos"] == "NOUN" and not row["ligre_new_gender"]) or \
-            (row["ligre_new_pos"] not in GENDERED_TAGS and row["ligre_new_gender"]):
-        raise DecisionFileError(f"{where}: NOUN lemmas have a ligre_new_gender, PROPN lemmas one or none, "
-                                f"other lemmas none")
+    check_new_analysis(where, row, kind)
     return LigreChange(kind, row["ligre_id"] or None, lemma_key(row["ligre_new_lemma"]) or None,
                        row["ligre_new_pos"], row["ligre_new_gender"] or None, row["ligre_variant_of"] or None)
+
+
+def check_added_spelling(where, row):
+    if not row["ligre_id"] or not row["ligre_new_lemma"]:
+        raise DecisionFileError(f"{where}: add-wr needs the ligre_id of the LiGre lemma and the spelling it gets "
+                                f"in ligre_new_lemma")
+    if row["ligre_new_pos"] or row["ligre_new_gender"]:
+        raise DecisionFileError(f"{where}: add-wr keeps the part of speech and gender of the LiGre lemma, so "
+                                f"leave ligre_new_pos and ligre_new_gender empty")
+
+
+def check_new_analysis(where, row, kind):
+    pos, gender = row["ligre_new_pos"], row["ligre_new_gender"]
+    if kind is LigreChangeKind.CORRECT and not row["ligre_id"]:
+        raise DecisionFileError(f"{where}: a correction needs the ligre_id of the LiGre lemma to correct")
+    if kind is LigreChangeKind.ADD and row["ligre_id"]:
+        raise DecisionFileError(f"{where}: a lemma to add has no ligre_id yet")
+    if kind is LigreChangeKind.ADD and not row["ligre_new_lemma"]:
+        raise DecisionFileError(f"{where}: a lemma to add needs ligre_new_lemma")
+    if pos not in UNIVERSAL_TAGS:
+        raise DecisionFileError(f"{where}: ligre_new_pos is one of {sorted(UNIVERSAL_TAGS)}, not {pos!r}")
+    if gender and gender not in LILA_GENDER_BY_AGDT_TAG:
+        raise DecisionFileError(f"{where}: ligre_new_gender is one of {sorted(LILA_GENDER_BY_AGDT_TAG)} or empty")
+    if (pos == "NOUN" and not gender) or (pos not in GENDERED_TAGS and gender):
+        raise DecisionFileError(f"{where}: NOUN lemmas have a ligre_new_gender, PROPN lemmas one or none, "
+                                f"other lemmas none")
 
 
 def check_ligre_lemmas(decisions, lemma_bank):
     for (lemma, papygreek_pos, ligre_pos), decision in decisions.lemma_decisions.items():
         change = decision.ligre_change
-        if change.kind is LigreChangeKind.ADD:
-            present = [entry for entry in lemma_bank.candidates(change.lemma) if change.universal_tag in entry.universal_tags]
+        if decision.adds_to_ligre:
+            present = [entry for entry in lemma_bank.candidates(change.lemma)
+                       if change.universal_tag in entry.universal_tags]
             if present:
                 logger.warning("%s %s %s: the lemma to add, %s %s, is already in LiGre (%s): the tokens link to "
                                "it; set ligre_change to none",
                                lemma, papygreek_pos, ligre_pos, change.lemma, change.universal_tag,
                                ", ".join(entry.lemma_id for entry in present))
-        if change.kind is LigreChangeKind.ADD_WR and lemma_bank.entry(change.ligre_id) in lemma_bank.candidates(change.lemma):
+        if decision.adds_spelling_to_ligre and \
+                lemma_bank.entry(change.ligre_id) in lemma_bank.candidates(change.lemma):
             logger.warning("%s %s %s: LiGre lemma %s already has the spelling %s; set ligre_change to none",
                            lemma, papygreek_pos, ligre_pos, change.ligre_id, change.lemma)
 

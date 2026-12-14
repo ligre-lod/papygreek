@@ -14,7 +14,7 @@ def parse_arguments():
     parser.add_argument("--data-dir", type=Path, default=settings.DEFAULT_DATA_DIRECTORY)
     parser.add_argument("--output-dir", type=Path, default=settings.DEFAULT_OUTPUT_DIRECTORY)
     parser.add_argument("--review-dir", type=Path, default=settings.DEFAULT_REVIEW_DIRECTORY,
-                        help="holds the hand-edited PoS decisions (decisions_*.tsv) and the review files (review_*.tsv)")
+                        help="holds the decision files (decisions_*.tsv), which are filled in by hand")
     parser.add_argument("--base-iri", default=settings.DEFAULT_BASE_IRI)
     parser.add_argument("--refresh", action="store_true", help="download the sources again")
     parser.add_argument("--skip-complete-file", action="store_true", help="only write one Turtle file per text")

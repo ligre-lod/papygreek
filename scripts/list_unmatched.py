@@ -77,19 +77,21 @@ class UnmatchedTokens(LinkingReview):
             self.examples[key].append(f"{document_id} l. {token.word.line}".strip())
 
     def rows(self):
-        rows = [{"lemma": lemma, "papygreek_pos": pos, "reason": reason, "tokens": count,
-                 "documents": len(self.documents[key]),
-                 "forms": " ".join(form for form, _ in self.forms[key].most_common(FORM_COUNT)),
-                 "examples": "; ".join(self.examples[key]),
-                 "lsj_papygreek": lsj_url(lemma) if reason == NOT_IN_LIGRE else ""}
-                for key, count in self.tokens.items() for lemma, pos, reason in [key]]
+        rows = []
+        for key, count in self.tokens.items():
+            lemma, pos, reason = key
+            rows.append({"lemma": lemma, "papygreek_pos": pos, "reason": reason, "tokens": count,
+                         "documents": len(self.documents[key]),
+                         "forms": " ".join(form for form, _ in self.forms[key].most_common(FORM_COUNT)),
+                         "examples": "; ".join(self.examples[key]),
+                         "lsj_papygreek": lsj_url(lemma) if reason == NOT_IN_LIGRE else ""})
         return sorted(rows, key=lambda row: (REASON_ORDER[row["reason"].split(":")[0]], -row["tokens"], row["lemma"]))
 
 
 def main():
     arguments = read_arguments()
-    treebank_directory = fetch_papygreek_treebanks(arguments.data_dir, False)
-    lemma_bank = LemmaBank.from_turtle(fetch_ligre_lemma_bank(arguments.data_dir, False))
+    treebank_directory = fetch_papygreek_treebanks(arguments.data_dir)
+    lemma_bank = LemmaBank.from_turtle(fetch_ligre_lemma_bank(arguments.data_dir))
     linker = LemmaLinker(lemma_bank, load_pos_decisions(arguments.review_dir, lemma_bank), NotAWord())
     unmatched = UnmatchedTokens(decided_elsewhere(arguments.review_dir))
     builder = DocumentGraphBuilder(CorpusIris(settings.DEFAULT_BASE_IRI),

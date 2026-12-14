@@ -186,14 +186,14 @@ changes the pinned LiGre release already has, so the decision files can stay as 
 
 ```bash
 uv run python scripts/export_ligre_corrections.py
-cp ligre_corrections/papygreek-review.tsv ../ligre-webinterface/ligre_lemmabank/data/corrections/YYYY-MM-DD_papygreek-review.tsv
-cd ../ligre-webinterface/ligre_lemmabank && uv run --with rdflib --with pyshacl python scripts/check_corrections.py
+cp ligre_corrections/papygreek-review.tsv ../ligre_lemmabank/data/corrections/YYYY-MM-DD_papygreek-review.tsv
+cd ../ligre_lemmabank && uv run --with-requirements requirements.txt python scripts/check.py
 ```
 
 ## Project components
 
 - `papygreek_to_ligre/` is the conversion pipeline: `sources/` downloads PapyGreek and LiGre and reads the treebanks, `linking/` links the lemmas to LiGre, `rdf/` builds and writes the Turtle files; `settings.py` pins the sources
-- `scripts/` holds `generate_release.py` (see [RELEASING.md](RELEASING.md)), `run_query.py` (see *Example queries*) and `export_ligre_corrections.py` (see *Submitting the changes to LiGre*)
+- `scripts/` holds `release.py` (see [RELEASING.md](RELEASING.md)), `run_query.py` (see *Example queries*), `list_unmatched.py` (see *Unmatched lemmas*) and `export_ligre_corrections.py` (see *Submitting the changes to LiGre*)
 
 ## Dataset description and statistics
 

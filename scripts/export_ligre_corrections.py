@@ -12,16 +12,17 @@ sys.path.insert(0, str(REPOSITORY_DIRECTORY))
 from papygreek_to_ligre import settings
 from papygreek_to_ligre.linking.lemma_bank import LemmaBank, lemma_rows_from_graph
 from papygreek_to_ligre.linking.pos_decisions import LigreChangeKind, complete_decision_rows, decision_rows
-from papygreek_to_ligre.linking.pos_tags import LILA_GENDER_BY_AGDT_TAG, UNIVERSAL_TAG_BY_LILA_PART_OF_SPEECH
+from papygreek_to_ligre.linking.pos_tags import (AGDT_TAG_BY_LILA_GENDER, GENDERED_TAGS,
+                                                 UNIVERSAL_TAG_BY_LILA_PART_OF_SPEECH)
 from papygreek_to_ligre.rdf.namespaces import LILA, ONTOLEX
 
 COLUMNS = ["action", "ligre_id", "lemma", "pos", "gender", "new_lemma", "new_pos", "new_gender", "replaced_by",
            "reason", "evidence", "submitted_by"]
 REVIEW_DIRECTORY = REPOSITORY_DIRECTORY / settings.DEFAULT_REVIEW_DIRECTORY
 LEMMA_BANK = REPOSITORY_DIRECTORY / settings.DEFAULT_DATA_DIRECTORY / settings.LEMMA_BANK_FILENAME
+ACTION_ORDER = ("correct", "merge", "add", "add-wr", "add-variant")
 OUTPUT = REPOSITORY_DIRECTORY / "ligre_corrections" / "papygreek-review.tsv"
 LEMMA_IRI = "https://w3id.org/ligre/data/id/lemma/"
-AGDT_TAG_BY_LILA_GENDER = {gender: tag for tag, gender in LILA_GENDER_BY_AGDT_TAG.items()}
 
 
 def read_arguments():
@@ -57,11 +58,11 @@ class LigreState:
         label = self.graph.value(iri, RDFS.label)
         if label is None or (iri, OWL.deprecated, Literal(True)) in self.graph:
             return None
-        pos = [UNIVERSAL_TAG_BY_LILA_PART_OF_SPEECH.get(p) for p in self.graph.objects(iri, LILA.hasPOS)]
-        genders = [AGDT_TAG_BY_LILA_GENDER.get(g) for g in self.graph.objects(iri, LILA.hasGender)]
-        if len(pos) != 1 or len(genders) > 1:
+        tags = [UNIVERSAL_TAG_BY_LILA_PART_OF_SPEECH.get(pos) for pos in self.graph.objects(iri, LILA.hasPOS)]
+        genders = [AGDT_TAG_BY_LILA_GENDER.get(gender) for gender in self.graph.objects(iri, LILA.hasGender)]
+        if len(tags) != 1 or len(genders) > 1:
             return None
-        return str(label), pos[0], genders[0] if genders and pos[0] in ("NOUN", "PROPN") else ""
+        return str(label), tags[0], genders[0] if genders and tags[0] in GENDERED_TAGS else ""
 
     def lemma_with(self, lemma, pos, gender):
         for lemma_id in sorted(self.ids_by_written_form.get(lemma, ()), key=int):
@@ -107,10 +108,8 @@ def group_changes(rows):
 
 
 def reason_of(current, new):
-    if current is None:
-        return "lemma missing from LiGre"
     names = ("spelling", "part of speech", "gender")
-    wrong = [name for name, old, value in zip(names, current, new) if old != value]
+    wrong = [name for name, old, value in zip(names, current, new, strict=True) if old != value]
     if "part of speech" in wrong and "gender" in wrong:
         wrong.remove("gender")
     return f"wrong {' and '.join(wrong)} in LiGre"
@@ -121,78 +120,108 @@ def evidence_of(rows):
     return f"PapyGreek Treebanks {settings.PAPYGREEK_VERSION} ({settings.PAPYGREEK_DOI}): {attested}"
 
 
-def correction_rows(groups, state, submitted_by):
-    corrects, merges, adds, written_forms, variants = [], [], [], [], []
-    kept_by_target = {}
-    after, skipped, problems = {}, [], []
+def group_order(key):
+    return (True, key) if isinstance(key, tuple) else (False, int(key))
 
-    def current(ligre_id, rows):
-        analysis = state.analysis(ligre_id)
-        if analysis is None:
-            problems.append(f"LiGre lemma {ligre_id} is deprecated or not in the pinned LiGre dump "
-                            f"({', '.join(sorted({row['lemma'] for row in rows}))}); its change is left out")
-        return analysis
-    for key, group in sorted(groups.items(), key=lambda item: (isinstance(item[0], tuple), item[0] if isinstance(item[0], tuple) else int(item[0]))):
-        kind, ligre_id, new_lemma, new_pos, new_gender, variant_of = group["change"]
-        rows = group["rows"]
-        common = {"evidence": evidence_of(rows), "submitted_by": submitted_by}
-        if kind == LigreChangeKind.ADD.value:
-            existing = state.lemma_with(new_lemma, new_pos, new_gender)
-            if existing:
-                skipped.append(f"add {new_lemma} {new_pos}")
+
+class CorrectionExport:
+    def __init__(self, ligre, submitted_by):
+        self.ligre = ligre
+        self.submitted_by = submitted_by
+        self.rows_by_action = {action: [] for action in ACTION_ORDER}
+        self.variants = []
+        self.corrected_analyses = {}
+        self.id_by_corrected_analysis = {}
+        self.already_in_ligre = []
+        self.problems = []
+
+    @property
+    def rows(self):
+        return [row for action in ACTION_ORDER for row in self.rows_by_action[action]]
+
+    def export(self, groups):
+        for _key, group in sorted(groups.items(), key=lambda item: group_order(item[0])):
+            kind, ligre_id, new_lemma, new_pos, new_gender, variant_of = group["change"]
+            rows = group["rows"]
+            if kind == LigreChangeKind.ADD.value:
+                self.add_lemma((new_lemma, new_pos, new_gender), variant_of, rows)
+            elif kind == LigreChangeKind.ADD_WR.value:
+                self.add_written_form(ligre_id, new_lemma, rows)
             else:
-                adds.append({"action": "add", "new_lemma": new_lemma, "new_pos": new_pos, "new_gender": new_gender,
-                             "reason": reason_of(None, None), **common})
-            if variant_of:
-                if existing and state.are_variants(existing, variant_of):
-                    skipped.append(f"add-variant {variant_of} {new_lemma}")
-                else:
-                    variants.append((variant_of, (new_lemma, new_pos, new_gender), common, rows))
-            continue
-        if kind == LigreChangeKind.ADD_WR.value:
-            if state.has_written_form(ligre_id, new_lemma):
-                skipped.append(f"add-wr {ligre_id} {new_lemma}")
-                continue
-            analysis = current(ligre_id, rows)
-            if analysis is None:
-                continue
-            lemma, pos, gender = analysis
-            written_forms.append({"action": "add-wr", "ligre_id": ligre_id, "lemma": lemma, "pos": pos,
-                                  "gender": gender, "new_lemma": new_lemma, "reason": "spelling missing from LiGre",
-                                  **common})
-            continue
-        if state.is_replaced(ligre_id):
-            skipped.append(f"merge {ligre_id}")
-            continue
-        analysis = current(ligre_id, rows)
+                self.correct(ligre_id, new_lemma, new_pos, new_gender, rows)
+        for variant_of, variant, rows in self.variants:
+            self.add_variant(variant_of, variant, rows)
+
+    def add_row(self, action, reason, decision_rows, **values):
+        self.rows_by_action[action].append({"action": action, **values, "reason": reason,
+                                            "evidence": evidence_of(decision_rows),
+                                            "submitted_by": self.submitted_by})
+
+    def current_analysis(self, ligre_id, rows):
+        analysis = self.ligre.analysis(ligre_id)
         if analysis is None:
-            continue
-        lemma, pos, gender = analysis
-        target = (new_lemma or lemma, new_pos, new_gender)
-        if analysis == target:
-            skipped.append(f"correct {ligre_id} {lemma}")
-            after[ligre_id] = target
-            kept_by_target.setdefault(target, ligre_id)
-            continue
-        now = {"ligre_id": ligre_id, "lemma": lemma, "pos": pos, "gender": gender}
-        if target in kept_by_target:
-            merges.append({"action": "merge", **now, "replaced_by": kept_by_target[target],
-                           "reason": f"the same lemma as {kept_by_target[target]} once both are corrected", **common})
-            continue
-        kept_by_target[target] = ligre_id
-        after[ligre_id] = target
-        corrects.append({"action": "correct", **now, "new_lemma": target[0], "new_pos": new_pos,
-                         "new_gender": new_gender, "reason": reason_of((lemma, pos, gender), target), **common})
-    variant_rows = []
-    for variant_of, (new_lemma, new_pos, new_gender), common, rows in variants:
-        analysis = after.get(variant_of) or current(variant_of, rows)
+            lemmas = ", ".join(sorted({row["lemma"] for row in rows}))
+            self.problems.append(f"LiGre lemma {ligre_id} is deprecated or not in the pinned LiGre dump ({lemmas}); "
+                                 f"its change is left out")
+        return analysis
+
+    def add_lemma(self, new, variant_of, rows):
+        lemma, pos, _gender = new
+        existing_id = self.ligre.lemma_with(*new)
+        if existing_id:
+            self.already_in_ligre.append(f"add {lemma} {pos}")
+        else:
+            self.add_row("add", "lemma missing from LiGre", rows, **new_values(new))
+        if not variant_of:
+            return
+        if existing_id and self.ligre.are_variants(existing_id, variant_of):
+            self.already_in_ligre.append(f"add-variant {variant_of} {lemma}")
+        else:
+            self.variants.append((variant_of, new, rows))
+
+    def add_written_form(self, ligre_id, written_form, rows):
+        if self.ligre.has_written_form(ligre_id, written_form):
+            self.already_in_ligre.append(f"add-wr {ligre_id} {written_form}")
+            return
+        analysis = self.current_analysis(ligre_id, rows)
+        if analysis is not None:
+            self.add_row("add-wr", "spelling missing from LiGre", rows, **current_values(ligre_id, analysis),
+                         new_lemma=written_form)
+
+    def correct(self, ligre_id, new_lemma, new_pos, new_gender, rows):
+        if self.ligre.is_replaced(ligre_id):
+            self.already_in_ligre.append(f"merge {ligre_id}")
+            return
+        analysis = self.current_analysis(ligre_id, rows)
         if analysis is None:
-            continue
-        lemma, pos, gender = analysis
-        variant_rows.append({"action": "add-variant", "ligre_id": variant_of, "lemma": lemma, "pos": pos,
-                             "gender": gender, "new_lemma": new_lemma, "new_pos": new_pos, "new_gender": new_gender,
-                             "reason": "another inflected form of the same word, used as lemma", **common})
-    return corrects + merges + adds + written_forms + variant_rows, skipped, problems
+            return
+        corrected = (new_lemma or analysis[0], new_pos, new_gender)
+        current = current_values(ligre_id, analysis)
+        kept_id = self.id_by_corrected_analysis.get(corrected)
+        if analysis == corrected:
+            self.already_in_ligre.append(f"correct {ligre_id} {analysis[0]}")
+        elif kept_id:
+            self.add_row("merge", f"the same lemma as {kept_id} once both are corrected", rows, **current,
+                         replaced_by=kept_id)
+            return
+        else:
+            self.add_row("correct", reason_of(analysis, corrected), rows, **current, **new_values(corrected))
+        self.id_by_corrected_analysis.setdefault(corrected, ligre_id)
+        self.corrected_analyses[ligre_id] = corrected
+
+    def add_variant(self, variant_of, variant, rows):
+        analysis = self.corrected_analyses.get(variant_of) or self.current_analysis(variant_of, rows)
+        if analysis is not None:
+            self.add_row("add-variant", "another inflected form of the same word, used as lemma", rows,
+                         **current_values(variant_of, analysis), **new_values(variant))
+
+
+def current_values(ligre_id, analysis):
+    return {"ligre_id": ligre_id, **dict(zip(("lemma", "pos", "gender"), analysis, strict=True))}
+
+
+def new_values(analysis):
+    return dict(zip(("new_lemma", "new_pos", "new_gender"), analysis, strict=True))
 
 
 def main():
@@ -201,19 +230,18 @@ def main():
     graph.parse(arguments.lemma_bank, format="turtle")
     lemma_bank = LemmaBank.from_rows(lemma_rows_from_graph(graph))
     groups = group_changes(complete_decision_rows(decision_rows(arguments.review_dir, lemma_bank), lemma_bank))
-    rows, skipped, problems = correction_rows(groups, LigreState(graph), arguments.submitted_by)
-    for problem in problems:
+    export = CorrectionExport(LigreState(graph), arguments.submitted_by)
+    export.export(groups)
+    for problem in export.problems:
         print(f"Warning: {problem}", file=sys.stderr)
     arguments.output.parent.mkdir(parents=True, exist_ok=True)
     with arguments.output.open("w", newline="", encoding="utf-8") as stream:
         writer = csv.DictWriter(stream, COLUMNS, delimiter="\t", lineterminator="\n", restval="")
         writer.writeheader()
-        writer.writerows(rows)
-    counts = {action: sum(row["action"] == action for row in rows)
-              for action in ("correct", "merge", "add", "add-wr", "add-variant")}
-    print(f"Wrote {len(rows)} LiGre corrections to {arguments.output}: "
-          + ", ".join(f"{count} {action}" for action, count in counts.items())
-          + f"; {len(skipped)} changes are already in the pinned LiGre release and left out")
+        writer.writerows(export.rows)
+    print(f"Wrote {len(export.rows)} LiGre corrections to {arguments.output}: "
+          + ", ".join(f"{len(rows)} {action}" for action, rows in export.rows_by_action.items())
+          + f"; {len(export.already_in_ligre)} changes are already in the pinned LiGre release and left out")
 
 
 if __name__ == "__main__":
