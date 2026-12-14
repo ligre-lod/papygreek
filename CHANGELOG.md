@@ -5,6 +5,12 @@ All notable changes to PapyGreek–LiGre are listed here. Releases follow
 
 ## [Unreleased]
 
+### Removed
+- `queries/examples/06_loanword_coverage.rq` and `07_shared_loanwords.rq`: they
+  used the SPARQL endpoint of LiGre, which is turned off. The LiGre Lemma Bank
+  has versions that need no endpoint of LiGre (`queries/07_loanword_coverage.rq`
+  and `queries/08_shared_loanwords.rq`).
+
 ## [0.5.0] - 2026-11-18
 
 ### Changed
