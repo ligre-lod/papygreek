@@ -236,11 +236,12 @@ concept DOI for all releases (metadata in `.zenodo.json`). Changes per release a
 
 ## Sustainability
 
-PapyGreek–LiGre is maintained by Paulien Lemay (Ghent Centre for Digital Humanities, Ghent University)
-at least until the end of the maintainer's PhD, expected in 2030. Maintenance is then planned to pass
-to the Ghent Centre for Digital Humanities; this plan is not yet final. The IRIs use the
-[w3id.org](https://w3id.org/) persistent namespace, and every release is archived on Zenodo. Issues
-can be reported through the [GitHub issue tracker](https://github.com/ligre-lod/papygreek/issues).
+PapyGreek–LiGre is maintained by Paulien Lemay (Ghent Centre for Digital Humanities, Ghent University) at least
+until 2030, the expected end of the maintainer's PhD; who maintains it after that is not yet decided. It stays
+available without a maintainer: the corpus is part of the static files of the LiGre website (see *Sustainability* in
+the [lemma bank](https://github.com/ligre-lod/ligre_lemmabank#sustainability)), which need no server, the IRIs use
+the [w3id.org](https://w3id.org/) persistent namespace, and every release is archived on Zenodo. Issues can be
+reported through the [GitHub issue tracker](https://github.com/ligre-lod/papygreek/issues).
 
 ## Source
 
