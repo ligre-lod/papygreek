@@ -5,6 +5,10 @@ All notable changes to PapyGreek–LiGre are listed here. Releases follow
 
 ## [Unreleased]
 
+### Changed
+- The README is shorter: the instructions for the review (the decision files, `list_unmatched.tsv`
+  and submitting changes to LiGre) moved to `review/README.md`.
+
 ### Removed
 - `queries/examples/06_loanword_coverage.rq` and `07_shared_loanwords.rq`: they
   used the SPARQL endpoint of LiGre, which is turned off. The LiGre Lemma Bank

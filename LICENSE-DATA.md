@@ -28,7 +28,7 @@ which is also licensed under CC BY-SA 4.0.
 
 You may share and adapt the data for any purpose, provided you give
 appropriate credit to this dataset and to the PapyGreek Treebanks (see
-[Citation](README.md#citation)), indicate if changes were made, and distribute
+[Citation](README.md#releases-and-citation)), indicate if changes were made, and distribute
 your contributions under the same licence.
 
 The code in this repository is licensed separately under the MIT License; see
